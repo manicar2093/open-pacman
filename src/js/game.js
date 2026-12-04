@@ -9,6 +9,9 @@ const DIRS = {
   down: { x: 0, y: 1 },
 };
 const OPPOSITE = { left: 'right', right: 'left', up: 'down', down: 'up' };
+// Prioridad de desempate del arcade (spec 01): en igualdad de distancia,
+// los fantasmas prefieren up > left > down > right.
+const DIR_PRIORITY = [ 'up', 'left', 'down', 'right' ];
 
 const PACMAN_SPEED = 0.125; // 1/8 celda/frame -> alinea cada 8 frames
 const GHOST_SPEED = 0.1;    // 1/10 celda/frame
@@ -130,12 +133,16 @@ function ghostChoices( game, g ) {
 }
 
 // Logica comun de caza: entre las opciones validas (sin reversa), la
-// direccion que minimiza la distancia Manhattan a la celda objetivo (tx, ty).
+// direccion que minimiza la distancia Manhattan a la celda objetivo
+// (tx, ty); en empate gana la prioridad de DIR_PRIORITY. Sin esa prioridad
+// Clyde no puede salir de la caseta: el flip a CLYDE_RANGE celdas le gira
+// un paso antes de la puerta (hallazgo validado durante la spec 01).
 function chaseTarget( game, g, tx, ty ) {
   const choices = ghostChoices( game, g );
   let best = choices[ 0 ];
   let bestDist = Infinity;
-  for ( const dir of choices ) {
+  for ( const dir of DIR_PRIORITY ) {
+    if ( !choices.includes( dir ) ) continue;
     const d = DIRS[ dir ];
     const dist = Math.abs( g.x + d.x - tx ) + Math.abs( g.y + d.y - ty );
     if ( dist < bestDist ) {

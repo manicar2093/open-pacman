@@ -1,6 +1,6 @@
 # SPEC 01 — Cuatro fantasmas con comportamiento clásico
 
-> **Status:** Approved
+> **Status:** Implemented
 > **Depends on:** Ninguna
 > **Date:** 2026-12-04
 > **Objective:** Los cuatro fantasmas clásicos (Blinky, Pinky, Inky y Clyde) actúan en el laberinto cada uno con su propio comportamiento y Blinky persigue agresivamente a Pac-Man.
@@ -59,14 +59,14 @@ Convenciones:
 
 ## Acceptance criteria
 
-- [ ] Al iniciar una partida se ven cuatro fantasmas: rojo sobre la puerta (13,11) y rosa, cian y naranja dentro de la caseta.
-- [ ] Blinky (rojo) persigue directo: reduce su distancia a Pac-Man siempre que haya camino.
-- [ ] Pinky (rosa) apunta 4 celdas delante de Pac-Man: corta el paso en vez de seguirlo.
-- [ ] Inky (cian) flanquea: su rumbo cambia según dónde estén Blinky y Pac-Man a la vez.
-- [ ] Clyde (naranja) persigue a más de 8 celdas y se retira hacia (1,29) al acercarse a 8 o menos.
-- [ ] Ningún fantasma reentra en la caseta después de salir.
-- [ ] Colisiones y vidas siguen igual: chocar resta una vida y resetea posiciones; con 0 vidas se pierde.
-- [ ] El juego se gana comiendo todos los dots y la consola no muestra errores.
+- [x] Al iniciar una partida se ven cuatro fantasmas: rojo sobre la puerta (13,11) y rosa, cian y naranja dentro de la caseta.
+- [x] Blinky (rojo) persigue directo: reduce su distancia a Pac-Man siempre que haya camino.
+- [x] Pinky (rosa) apunta 4 celdas delante de Pac-Man: corta el paso en vez de seguirlo.
+- [x] Inky (cian) flanquea: su rumbo cambia según dónde estén Blinky y Pac-Man a la vez.
+- [x] Clyde (naranja) persigue a más de 8 celdas y se retira hacia (1,29) al acercarse a 8 o menos.
+- [x] Ningún fantasma reentra en la caseta después de salir.
+- [x] Colisiones y vidas siguen igual: chocar resta una vida y resetea posiciones; con 0 vidas se pierde.
+- [x] El juego se gana comiendo todos los dots y la consola no muestra errores.
 
 ## Decisions
 
@@ -77,6 +77,7 @@ Convenciones:
 - **Sí:** mismo `GHOST_SPEED` para los cuatro. Las diferencias están en el objetivo, no en la velocidad.
 - **Sí:** Inky toma a Blinky de `game.ghosts[0]`; el orden de `GHOST_STARTS` queda fijado y documentado.
 - **Sí:** rama aleatoria de `decideGhost` como respaldo para kinds sin caso. Ningún fantasma la usa ya, pero evita romper el juego si falta un caso.
+- **Sí:** desempate del arcade al minimizar distancia: `up > left > down > right` (`DIR_PRIORITY`). Decisión añadida durante la implementación: sin ella, el flip de Clyde a `CLYDE_RANGE` celdas le gira un paso antes de la puerta y **no puede salir de la caseta en ninguna configuración** (verificado algebraica y empíricamente); con la prioridad clásica sale en casi toda posición de Pac-Man. La spec no definía el desempate, así que esto sigue siendo "minimizar distancia Manhattan".
 - **Sí:** extender `game.js`, `maze.js` y `render.js` en lugar de crear un `ghosts.js` nuevo. Con cuatro archivos, separar añade churn sin beneficio.
 - **No:** reproducir el bug de desbordamiento del original (Pinky e Inky también desviaban 4 a la izquierda cuando Pac-Man miraba arriba). Es un defecto célebre del arcade, no un diseño.
 - **No:** fases scatter/chase temporizadas, power pellets, Cruise Elroy, velocidades distintas y salida escalonada. Quedan como specs futuras.
