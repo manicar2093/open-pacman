@@ -13,6 +13,11 @@ const OPPOSITE = { left: 'right', right: 'left', up: 'down', down: 'up' };
 const PACMAN_SPEED = 0.125; // 1/8 celda/frame -> alinea cada 8 frames
 const GHOST_SPEED = 0.1;    // 1/10 celda/frame
 
+// Personalidades de caza (spec 01). Leads y rangos en celdas.
+const AMBUSH_LEAD = 4; // Pinky: celdas por delante de Pac-Man
+const FLANK_LEAD = 2;  // Inky: pivote delante de Pac-Man para reflejar a Blinky
+const CLYDE_RANGE = 8; // Clyde: a esta distancia (celdas) o menos se retira
+
 // Crea una partida nueva. Copia MAZE (pristino) a game.grid para poder comer
 // dots sin destruir el original, y reiniciar.
 function createGame() {
@@ -110,33 +115,62 @@ function movePacman( game ) {
   wrapTunnel( p, width );
 }
 
-function decideGhost( game, g ) {
-  const grid = game.grid;
-  const p = game.pacman;
-
+// Opciones validas en el cruce: sin reversa; en callejon sin salida se
+// permite el giro de 180.
+function ghostChoices( game, g ) {
   const options = Object.keys( DIRS ).filter(
-    ( dir ) => dir !== OPPOSITE[ g.dir ] && canMove( grid, g.x, g.y, dir, 'ghost' )
+    ( dir ) => dir !== OPPOSITE[ g.dir ] && canMove( game.grid, g.x, g.y, dir, 'ghost' )
   );
-  // Sin salida (callejon): permitir el giro de 180.
-  const choices = options.length ? options : [ '' + OPPOSITE[ g.dir ] ];
+  return options.length ? options : [ OPPOSITE[ g.dir ] ];
+}
+
+// Logica comun de caza: entre las opciones validas (sin reversa), la
+// direccion que minimiza la distancia Manhattan a la celda objetivo (tx, ty).
+function chaseTarget( game, g, tx, ty ) {
+  const choices = ghostChoices( game, g );
+  let best = choices[ 0 ];
+  let bestDist = Infinity;
+  for ( const dir of choices ) {
+    const d = DIRS[ dir ];
+    const dist = Math.abs( g.x + d.x - tx ) + Math.abs( g.y + d.y - ty );
+    if ( dist < bestDist ) {
+      bestDist = dist;
+      best = dir;
+    }
+  }
+  g.dir = best;
+}
+
+// Celda objetivo de cada personalidad (spec 01):
+//   hunter: la celda de Pac-Man (Blinky, persecucion directa).
+//   ambush: AMBUSH_LEAD celdas delante de Pac-Man segun su dir actual (Pinky).
+//   flank:  reflejo de Blinky a traves de la celda FLANK_LEAD-delante-de-
+//           Pac-Man (Inky). Convencion: game.ghosts[0] es siempre Blinky.
+//   shy:    Pac-Man si esta a mas de CLYDE_RANGE celdas; si no, su esquina
+//           (1,29) (Clyde).
+// Los kinds sin caso propio conservan la eleccion aleatoria.
+function decideGhost( game, g ) {
+  const p = game.pacman;
+  const px = Math.round( p.x );
+  const py = Math.round( p.y );
 
   if ( g.kind === 'hunter' ) {
-    const px = Math.round( p.x );
-    const py = Math.round( p.y );
-    let best = choices[ 0 ];
-    let bestDist = Infinity;
-    for ( const dir of choices ) {
-      const d = DIRS[ dir ];
-      const nx = g.x + d.x;
-      const ny = g.y + d.y;
-      const dist = Math.abs( nx - px ) + Math.abs( ny - py );
-      if ( dist < bestDist ) {
-        bestDist = dist;
-        best = dir;
-      }
-    }
-    g.dir = best;
+    chaseTarget( game, g, px, py );
+  } else if ( g.kind === 'ambush' ) {
+    const d = DIRS[ p.dir ];
+    chaseTarget( game, g, px + d.x * AMBUSH_LEAD, py + d.y * AMBUSH_LEAD );
+  } else if ( g.kind === 'flank' ) {
+    const b = game.ghosts[ 0 ]; // indice 0 = Blinky (orden fijo de GHOST_STARTS)
+    const d = DIRS[ p.dir ];
+    const ax = px + d.x * FLANK_LEAD;
+    const ay = py + d.y * FLANK_LEAD;
+    chaseTarget( game, g, 2 * ax - Math.round( b.x ), 2 * ay - Math.round( b.y ) );
+  } else if ( g.kind === 'shy' ) {
+    const dist = Math.abs( g.x - px ) + Math.abs( g.y - py );
+    if ( dist > CLYDE_RANGE ) chaseTarget( game, g, px, py );
+    else chaseTarget( game, g, 1, 29 ); // esquina de Clyde
   } else {
+    const choices = ghostChoices( game, g );
     g.dir = choices[ Math.floor( Math.random() * choices.length ) ];
   }
 }
