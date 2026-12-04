@@ -57,7 +57,8 @@ function aligned( v ) {
 
 // Una celda es muro para el actor dado?
 //   pacman: bloqueado por pared (1) y puerta (3)
-//   ghost:  bloqueado solo por pared (1)
+//   ghost:  bloqueado solo por pared (1); la regla solo-salida de la puerta
+//           la aplica canMove, que conoce la direccion del movimiento
 function isWall( grid, x, y, actor ) {
   if ( y < 0 || y >= grid.length ) return true;
   if ( x < 0 || x >= grid[ 0 ].length ) return true;
@@ -75,7 +76,11 @@ function canMove( grid, x, y, dir, actor ) {
   const ty = y + d.y;
   // Tunel: salir por un borde en la fila del tunel siempre es valido.
   if ( ty === TUNNEL_ROW && ( tx < 0 || tx >= grid[ 0 ].length ) ) return true;
-  return !isWall( grid, tx, ty, actor );
+  if ( isWall( grid, tx, ty, actor ) ) return false;
+  // Puerta de la caseta (spec 01): solo-salida para fantasmas, cruzable
+  // unicamente hacia arriba. Para Pac-Man la puerta ya es muro en isWall.
+  if ( grid[ ty ][ tx ] === 3 && actor === 'ghost' && dir !== 'up' ) return false;
+  return true;
 }
 
 function wrapTunnel( a, width ) {
