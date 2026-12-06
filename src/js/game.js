@@ -26,6 +26,10 @@ const CLYDE_RANGE = 8; // Clyde: a esta distancia (celdas) o menos se retira
 const BOB_LOW = 13.5;
 const BOB_HIGH = 14.5;
 
+// Dots que Pac-Man debe comer en la vida actual para liberar a cada
+// fantasma de la caseta (spec 02). Valores del nivel 1 del arcade.
+const EXIT_DOT_LIMITS = { hunter: 0, ambush: 0, flank: 30, shy: 60 };
+
 // Crea una partida nueva. Copia MAZE (pristino) a game.grid para poder comer
 // dots sin destruir el original, y reiniciar.
 function createGame() {
@@ -36,11 +40,14 @@ function createGame() {
   let dots = 0;
   for ( const row of grid ) for ( const v of row ) if ( v === 2 ) dots++;
 
-  return {
+  const game = {
     state: 'start',
     score: 0,
     lives: 3,
     dotsRemaining: dots,
+    // Dots comidos en la vida actual (spec 02): gobierna la salida
+    // escalonada de la caseta y se reinicia en cada vida.
+    dotsEatenThisLife: 0,
     grid,
     pacman: {
       x: PACMAN_START.x,
@@ -61,6 +68,10 @@ function createGame() {
       mode: g.kind === 'hunter' ? 'hunting' : 'waiting',
     } ) ),
   };
+
+  // Con limite 0 (Pinky), la liberacion es inmediata en cada arranque.
+  releaseDueGhosts( game );
+  return game;
 }
 
 function aligned( v ) {
@@ -121,6 +132,9 @@ function movePacman( game ) {
       grid[ p.y ][ p.x ] = 0;
       game.score += 10;
       game.dotsRemaining--;
+      game.dotsEatenThisLife++;
+      // Cada dot puede cumplir el limite del siguiente fantasma (spec 02).
+      releaseDueGhosts( game );
     }
     // Si no puede seguir, se detiene en la celda.
     if ( !canMove( grid, p.x, p.y, p.dir, 'pacman' ) ) return;
@@ -210,6 +224,30 @@ function moveWaiting( g ) {
   }
 }
 
+// Libera a todo fantasma 'waiting' cuyo limite de dots este cumplido
+// (spec 02). Blinky nunca espera; con limite 0, Pinky sale al instante.
+function releaseDueGhosts( game ) {
+  for ( const g of game.ghosts ) {
+    if ( g.mode !== 'waiting' ) continue;
+    if ( game.dotsEatenThisLife >= EXIT_DOT_LIMITS[ g.kind ] ) {
+      g.mode = 'exiting';
+      g.dir = 'up'; // recupera una fila entera y el guion retoma el control
+    }
+  }
+}
+
+// Guion de salida (spec 02): alinear a la columna de puerta mas cercana
+// (13 si x <= 13, si no 14), subir hasta la fila 11 y pasar a 'hunting'.
+// La puerta (fila 12) se cruza hacia arriba: la regla solo-salida de
+// canMove queda intacta y nadie puede reentrar.
+function decideExit( g ) {
+  const doorX = g.x <= 13 ? 13 : 14;
+  if ( g.x < doorX ) g.dir = 'right';
+  else if ( g.x > doorX ) g.dir = 'left';
+  else if ( g.y > 11 ) g.dir = 'up';
+  else g.mode = 'hunting';
+}
+
 function moveGhost( game, g ) {
   // En espera no hay decision ni alineacion que comprobar: solo el rebote.
   if ( g.mode === 'waiting' ) {
@@ -223,7 +261,11 @@ function moveGhost( game, g ) {
   if ( aligned( g.x ) && aligned( g.y ) ) {
     g.x = Math.round( g.x );
     g.y = Math.round( g.y );
-    decideGhost( game, g );
+    // spec 02: mientras 'exiting' manda el guion de salida; al pisar la
+    // fila 11 el guion pasa el fantasma a 'hunting' y su personalidad
+    // toma el control en ese mismo frame.
+    if ( g.mode === 'exiting' ) decideExit( g );
+    if ( g.mode === 'hunting' ) decideGhost( game, g );
     if ( !canMove( grid, g.x, g.y, g.dir, 'ghost' ) ) return;
   }
 
