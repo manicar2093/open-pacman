@@ -21,6 +21,11 @@ const AMBUSH_LEAD = 4; // Pinky: celdas por delante de Pac-Man
 const FLANK_LEAD = 2;  // Inky: pivote delante de Pac-Man para reflejar a Blinky
 const CLYDE_RANGE = 8; // Clyde: a esta distancia (celdas) o menos se retira
 
+// Espera en la caseta (spec 02): rebote vertical de ±0.5 celdas alrededor
+// de la fila 14, donde empiezan los tres fantasmas de dentro.
+const BOB_LOW = 13.5;
+const BOB_HIGH = 14.5;
+
 // Crea una partida nueva. Copia MAZE (pristino) a game.grid para poder comer
 // dots sin destruir el original, y reiniciar.
 function createGame() {
@@ -50,6 +55,10 @@ function createGame() {
       dir: 'up',
       speed: GHOST_SPEED,
       kind: g.kind,
+      // spec 02: Blinky ya esta fuera de la caseta y nace 'hunting';
+      // Pinky, Inky y Clyde esperan dentro. Indexado por kind (como los
+      // limites de dots), no por indice de GHOST_STARTS.
+      mode: g.kind === 'hunter' ? 'hunting' : 'waiting',
     } ) ),
   };
 }
@@ -187,7 +196,27 @@ function decideGhost( game, g ) {
   }
 }
 
+// Espera dentro de la caseta (spec 02): rebote vertical entre BOB_LOW y
+// BOB_HIGH, sin laberinto ni personalidad. Reutiliza dir (invertida al
+// tocar un limite), asi los ojos del render miran arriba/abajo gratis.
+function moveWaiting( g ) {
+  g.y += DIRS[ g.dir ].y * g.speed;
+  if ( g.y <= BOB_LOW ) {
+    g.y = BOB_LOW;
+    g.dir = 'down';
+  } else if ( g.y >= BOB_HIGH ) {
+    g.y = BOB_HIGH;
+    g.dir = 'up';
+  }
+}
+
 function moveGhost( game, g ) {
+  // En espera no hay decision ni alineacion que comprobar: solo el rebote.
+  if ( g.mode === 'waiting' ) {
+    moveWaiting( g );
+    return;
+  }
+
   const grid = game.grid;
   const width = grid[ 0 ].length;
 
