@@ -30,6 +30,18 @@ const BOB_HIGH = 14.5;
 // fantasma de la caseta (spec 02). Valores del nivel 1 del arcade.
 const EXIT_DOT_LIMITS = { hunter: 0, ambush: 0, flank: 30, shy: 60 };
 
+// Frames consecutivos sin comer ningun dot que fuerzan la salida del
+// siguiente fantasma (spec 02): ~4 s a 60 fps. Regla del arcade para el
+// caso degradado del jugador parado.
+const FORCE_RELEASE_FRAMES = 240;
+
+// Modo inicial de un fantasma (spec 02): Blinky (hunter) nace fuera de la
+// caseta y caza desde el primer frame; los demas esperan dentro. Indexado
+// por kind, como los limites de dots, no por indice de GHOST_STARTS.
+function initialGhostMode( kind ) {
+  return kind === 'hunter' ? 'hunting' : 'waiting';
+}
+
 // Crea una partida nueva. Copia MAZE (pristino) a game.grid para poder comer
 // dots sin destruir el original, y reiniciar.
 function createGame() {
@@ -48,6 +60,9 @@ function createGame() {
     // Dots comidos en la vida actual (spec 02): gobierna la salida
     // escalonada de la caseta y se reinicia en cada vida.
     dotsEatenThisLife: 0,
+    // Frames consecutivos sin comer (spec 02): al llegar a
+    // FORCE_RELEASE_FRAMES fuerza la salida del siguiente fantasma.
+    framesSinceDot: 0,
     grid,
     pacman: {
       x: PACMAN_START.x,
@@ -62,10 +77,7 @@ function createGame() {
       dir: 'up',
       speed: GHOST_SPEED,
       kind: g.kind,
-      // spec 02: Blinky ya esta fuera de la caseta y nace 'hunting';
-      // Pinky, Inky y Clyde esperan dentro. Indexado por kind (como los
-      // limites de dots), no por indice de GHOST_STARTS.
-      mode: g.kind === 'hunter' ? 'hunting' : 'waiting',
+      mode: initialGhostMode( g.kind ),
     } ) ),
   };
 
@@ -133,6 +145,8 @@ function movePacman( game ) {
       game.score += 10;
       game.dotsRemaining--;
       game.dotsEatenThisLife++;
+      // Comer reactiva el temporizador de liberacion forzada (spec 02).
+      game.framesSinceDot = 0;
       // Cada dot puede cumplir el limite del siguiente fantasma (spec 02).
       releaseDueGhosts( game );
     }
@@ -236,6 +250,19 @@ function releaseDueGhosts( game ) {
   }
 }
 
+// Salida forzada (spec 02): acumulados FORCE_RELEASE_FRAMES sin comer
+// ningun dot, sale el siguiente fantasma 'waiting' en orden de
+// GHOST_STARTS (Pinky -> Inky -> Clyde). Cubre al jugador parado.
+function forceRelease( game ) {
+  for ( const g of game.ghosts ) {
+    if ( g.mode !== 'waiting' ) continue;
+    g.mode = 'exiting';
+    g.dir = 'up';
+    game.framesSinceDot = 0;
+    return;
+  }
+}
+
 // Guion de salida (spec 02): alinear a la columna de puerta mas cercana
 // (13 si x <= 13, si no 14), subir hasta la fila 11 y pasar a 'hunting'.
 // La puerta (fila 12) se cruza hacia arriba: la regla solo-salida de
@@ -281,11 +308,17 @@ function resetPositions( game ) {
   p.y = PACMAN_START.y;
   p.dir = 'left';
   p.nextDir = null;
+  // Re-escalonado (spec 02): modos iniciales y contadores a cero, asi la
+  // secuencia se repite igual en cada vida (Pinky ya, Inky a 30, Clyde 60).
+  game.dotsEatenThisLife = 0;
+  game.framesSinceDot = 0;
   game.ghosts.forEach( ( g, i ) => {
     g.x = GHOST_STARTS[ i ].x;
     g.y = GHOST_STARTS[ i ].y;
     g.dir = 'up';
+    g.mode = initialGhostMode( g.kind );
   } );
+  releaseDueGhosts( game );
 }
 
 function collides( a, b ) {
@@ -293,6 +326,12 @@ function collides( a, b ) {
 }
 
 function update( game ) {
+  // Temporizador de forzado (spec 02): sube cada frame; movePacman lo
+  // pone a cero al comer. Sin comer nada, cada 240 frames sale el
+  // siguiente fantasma 'waiting'.
+  game.framesSinceDot++;
+  if ( game.framesSinceDot >= FORCE_RELEASE_FRAMES ) forceRelease( game );
+
   movePacman( game );
   game.ghosts.forEach( ( g ) => moveGhost( game, g ) );
 
